@@ -77,6 +77,28 @@
       - name: openstack/python-swiftclient
 
 - job:
+    name: glance_store-tox-functional-tls-py314
+    parent: openstack-tox-functional-py314
+    description: |
+      Run local TLS functional tests with Python 3.14.
+    files:
+      - .zuul.yaml
+      - ^(test-|)requirements.txt$
+      - ^tox.ini$
+      - ^glance_store/_drivers/http.*$
+      - ^glance_store/_drivers/swift/.*$
+      - ^glance_store/_drivers/s3.*$
+      - ^glance_store/_drivers/cinder/.*$
+      - ^glance_store/tests/functional/tls.py$
+      - ^glance_store/tests/functional/tls_suites/.*$
+      - ^glance_store/tests/functional/http/.*$
+      - ^glance_store/tests/functional/swift_tls/.*$
+      - ^glance_store/tests/functional/s3_tls/.*$
+      - ^glance_store/tests/functional/cinder_tls/.*$
+    vars:
+      tox_envlist: functional-tls-py314
+
+- job:
     name: glance_store-src-ceph-tempest
     parent: devstack-plugin-ceph-tempest-py3
     description: |
@@ -146,6 +168,8 @@
     check:
       jobs:
         - cross-glance-tox-functional
+        - glance_store-tox-functional-tls-py314:
+            voting: false
         - glance_store-src-ceph-tempest
 
     experimental:
