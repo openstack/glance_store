@@ -1,23 +1,10 @@
-========================
-Team and repository tags
-========================
-
-.. image:: https://governance.openstack.org/tc/badges/glance_store.svg
-    :target: https://governance.openstack.org/tc/reference/tags/index.html
-    :alt: The following tags have been asserted for the Glance Store
-          Library:
-          "project:official",
-          "stable:follows-policy",
-          "vulnerability:managed".
-          Follow the link for an explanation of these tags.
-.. NOTE(rosmaita): the alt text above will have to be updated when
-   additional tags are asserted for glance_store.  (The SVG in the
-   governance repo is updated automatically.)
-
-.. Change things from this point on
-
+====================
 Glance Store Library
 ====================
+
+.. image:: https://governance.openstack.org/tc/badges/glance_store.svg
+
+.. Change things from this point on
 
 Glance's stores library
 
