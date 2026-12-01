@@ -150,6 +150,58 @@ class TestSwiftParams(base.StoreBaseTest):
         self.assertIsNone(swift_params['ref7'].get('key'))
 
 
+class TestIsValidSwiftAuthAddress(base.StoreBaseTest):
+
+    def setUp(self):
+        super(TestIsValidSwiftAuthAddress, self).setUp()
+        conf_file = "glance-swift.conf"
+        test_dir = self.useFixture(fixtures.TempDir()).path
+        self.swift_config_file = self.copy_data_file(conf_file, test_dir)
+        self.config(swift_store_config_file=self.swift_config_file)
+
+    def test_matches_configured_reference(self):
+        # ref6 in the fixture config has auth_address=https://example.com
+        self.assertTrue(
+            sutils.is_valid_swift_auth_address(
+                'https://example.com', self.conf))
+
+    def test_matches_with_trailing_slash(self):
+        self.assertTrue(
+            sutils.is_valid_swift_auth_address(
+                'https://example.com/', self.conf))
+
+    def test_matches_non_default_reference(self):
+        # store_2 is not the default_swift_reference, but is still one
+        # of the deployment's own configured/trusted references.
+        self.assertTrue(
+            sutils.is_valid_swift_auth_address(
+                'https://localhost:8080', self.conf))
+
+    def test_rejects_untrusted_url(self):
+        self.assertFalse(
+            sutils.is_valid_swift_auth_address(
+                'https://evil.example.com', self.conf))
+
+    def test_rejects_empty_url(self):
+        self.assertFalse(
+            sutils.is_valid_swift_auth_address(None, self.conf))
+        self.assertFalse(
+            sutils.is_valid_swift_auth_address('', self.conf))
+
+    def test_single_account_mode_matches_configured_auth_address(self):
+        conf = {'swift_store_config_file': None,
+                'swift_store_user': 'user_default',
+                'swift_store_key': 'key_default',
+                'swift_store_auth_address': 'https://auth.example.com/v3'}
+        self.config(**conf)
+        self.assertTrue(
+            sutils.is_valid_swift_auth_address(
+                'https://auth.example.com/v3', self.conf))
+        self.assertFalse(
+            sutils.is_valid_swift_auth_address(
+                'https://evil.example.com', self.conf))
+
+
 class TestSwiftConfigParser(base.StoreBaseTest):
 
     def setUp(self):
