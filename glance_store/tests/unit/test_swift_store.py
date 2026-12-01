@@ -1792,6 +1792,90 @@ class TestStoreAuthV3(base.StoreBaseTest, SwiftTests,
         self.mock_client.Client.assert_called_once_with(
             session=self.mock_session.Session())
 
+    def test_init_client_single_tenant_app_cred_rejects_untrusted_url(self):
+        """SSRF: refuse to send our configured app credential to an
+        auth_url that this deployment did not itself configure.
+
+        A location's auth_url can be attacker-influenced (e.g. set via
+        add-location/PATCH with an arbitrary swift+https:// URI that
+        carries no credentials of its own). If we fell back to using
+        *our own* configured application credential against whatever
+        auth_url the location specifies, that credential would be sent
+        to the attacker's chosen host instead of our real Keystone.
+        """
+        conf = self.getConfig()
+        conf['swift_store_application_credential_id'] = (
+            'app-cred-backend-id')
+        conf['swift_store_application_credential_secret'] = (
+            'app-cred-backend-secret')
+        conf['swift_store_auth_address'] = 'https://auth.example.com/v3'
+        conf['swift_store_config_file'] = None
+        self.config(**conf)
+        store = Store(self.conf)
+        store.configure()
+        # No embedded credentials -- this is exactly what a location set
+        # via add-location/PATCH with an attacker-chosen host looks like.
+        uri = "swift+https://evil.example.com/glance/%s" % FAKE_UUID
+        loc = location.get_location_from_uri(uri, conf=self.conf)
+        ctxt = mock.MagicMock()
+        self.assertRaises(exceptions.BadStoreUri,
+                          store.init_client,
+                          location=loc.store_location, context=ctxt)
+        self.mock_identity.V3ApplicationCredential.assert_not_called()
+
+    def test_init_client_single_tenant_app_cred_allows_trusted_url(self):
+        """The same untrusted-url guard must not reject the legitimate
+        case where the location's auth_url is exactly what this
+        deployment configured (e.g. a location we created ourselves).
+        """
+        conf = self.getConfig()
+        conf['swift_store_application_credential_id'] = (
+            'app-cred-backend-id')
+        conf['swift_store_application_credential_secret'] = (
+            'app-cred-backend-secret')
+        conf['swift_store_auth_address'] = 'https://auth.example.com/v3'
+        conf['swift_store_config_file'] = None
+        self.config(**conf)
+        store = Store(self.conf)
+        store.configure()
+        uri = "swift+https://auth.example.com/v3/glance/%s" % FAKE_UUID
+        loc = location.get_location_from_uri(uri, conf=self.conf)
+        ctxt = mock.MagicMock()
+        store.init_client(location=loc.store_location, context=ctxt)
+        self.mock_identity.V3ApplicationCredential.assert_called_once_with(
+            auth_url=loc.store_location.swift_url + '/',
+            application_credential_id='app-cred-backend-id',
+            application_credential_secret='app-cred-backend-secret',
+            project_domain_id='default', project_domain_name=None,
+            user_domain_id='default', user_domain_name=None,)
+
+    def test_init_client_single_tenant_app_cred_from_location_allows_any_url(
+            self):
+        """If the *location itself* supplies its own application
+        credential, it is not our secret being disclosed, so no
+        auth_url restriction applies.
+        """
+        conf = self.getConfig()
+        conf['swift_store_application_credential_id'] = None
+        conf['swift_store_application_credential_secret'] = None
+        conf['swift_store_config_file'] = None
+        self.config(**conf)
+        store = Store(self.conf)
+        store.configure()
+        uri = ("swift+https://anywhere.example.com/glance/%s" % FAKE_UUID)
+        loc = location.get_location_from_uri(uri, conf=self.conf)
+        loc.store_location.application_credential_id = 'user-app-cred-id'
+        loc.store_location.application_credential_secret = (
+            'user-app-cred-secret')
+        ctxt = mock.MagicMock()
+        store.init_client(location=loc.store_location, context=ctxt)
+        self.mock_identity.V3ApplicationCredential.assert_called_once_with(
+            auth_url=loc.store_location.swift_url + '/',
+            application_credential_id='user-app-cred-id',
+            application_credential_secret='user-app-cred-secret',
+            project_domain_id='default', project_domain_name=None,
+            user_domain_id='default', user_domain_name=None,)
+
     def test_init_client_single_tenant_fallback_to_password(self):
         """Test keystone client falls back to password when AC not set"""
         conf = self.getConfig()
