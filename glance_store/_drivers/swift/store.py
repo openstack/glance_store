@@ -1570,13 +1570,35 @@ class SingleTenantStore(BaseStore):
         if not auth_url.endswith('/'):
             auth_url += '/'
 
-        app_cred_id = (getattr(location, 'application_credential_id', None) or
+        location_app_cred_id = getattr(
+            location, 'application_credential_id', None)
+        location_app_cred_secret = getattr(
+            location, 'application_credential_secret', None)
+
+        app_cred_id = (location_app_cred_id or
                        store_conf.swift_store_application_credential_id)
         app_cred_secret = (
-            getattr(location, 'application_credential_secret', None) or
+            location_app_cred_secret or
             store_conf.swift_store_application_credential_secret)
 
         if app_cred_id and app_cred_secret:
+            if not (location_app_cred_id and location_app_cred_secret):
+                # NOTE(abhishekk): We're about to use *this deployment's own*
+                # configured application credential (the location did not
+                # supply its own). That credential must never be sent to a
+                # Keystone auth_url other than one this deployment
+                # actually configured and trusts. Otherwise, a location
+                # whose auth_url is attacker-influenced (e.g. set via
+                # add-location/PATCH) could be used to exfiltrate our
+                # credential to an arbitrary host (SSRF).
+                if not sutils.is_valid_swift_auth_address(
+                        auth_url, self.conf, backend=self.backend_group):
+                    reason = _(
+                        "Refusing to use the configured Swift "
+                        "application credential against an untrusted "
+                        "auth_url.")
+                    LOG.warning(reason)
+                    raise exceptions.BadStoreUri(message=reason)
             app_cred = ks_identity.V3ApplicationCredential(
                 auth_url=auth_url,
                 application_credential_id=app_cred_id,

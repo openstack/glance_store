@@ -334,3 +334,41 @@ class SwiftParams(object):
             except (ValueError, SyntaxError, configparser.NoOptionError):
                 LOG.exception(_LE("Invalid format of swift store config cfg"))
         return account_params
+
+
+def is_valid_swift_auth_address(auth_url, conf, backend=None):
+    """Check whether auth_url matches a deployment-configured reference.
+
+    This is used to guard against using a deployment's own Swift
+    credentials (application credential or user/key) against a Keystone
+    auth_url that was not actually configured by the deployment, but was
+    instead derived from a Swift image location -- which, depending on
+    the API used to set it, may be attacker-influenced. Sending our own
+    credentials to an arbitrary, attacker-chosen host would leak them
+    (SSRF).
+
+    :param auth_url: The auth_url that is about to be used
+    :param conf: Configuration options instance
+    :param backend: Multi-backend store id, if any
+    :return: True if auth_url matches the auth_address of one of the
+        configured Swift account references (i.e. it is trusted), False
+        otherwise.
+    """
+    def _normalize(url):
+        return (url or '').rstrip('/')
+
+    target = _normalize(auth_url)
+    if not target:
+        return False
+
+    try:
+        params = SwiftParams(conf, backend=backend).params
+    except Exception:
+        LOG.exception(_LE("Failed to load Swift account references while "
+                          "validating auth_url."))
+        return False
+
+    for reference in params.values():
+        if _normalize(reference.get('auth_address')) == target:
+            return True
+    return False
